@@ -1,6 +1,11 @@
-from flask import Flask, jsonify
+import os
+import re
+from pathlib import Path
+
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from flask_sock import Sock
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.auth.csrf import check_csrf
 from app.auth.routes import auth_bp
@@ -17,12 +22,12 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_object or Config)
 
+    # Trust reverse proxy headers (Railway, Render, Nginx, etc.) for HTTPS/Host
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)  # type: ignore[method-assign]
+
     # Initialize extensions
     db.init_app(app)
     sock = Sock(app)
-
-    import os
-    import re
 
     allowed_origins = list(
         set(
@@ -30,6 +35,12 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
             + [o.strip() for o in app.config.get("FRONTEND_ORIGIN", "").split(",") if o.strip()]
         )
     )
+    railway_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+    if railway_domain:
+        origin_url = f"https://{railway_domain}"
+        if origin_url not in allowed_origins:
+            allowed_origins.append(origin_url)
+
     if app.debug or os.getenv("FLASK_ENV") == "development" or app.config.get("ENV") == "development":
         allowed_origins.append(re.compile(r"^https?://(localhost|127\.0\.0\.1|.*\.loca\.lt|.*\.ngrok.*)(:\d+)?$"))
 
@@ -57,6 +68,34 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
     with app.app_context():
         db.create_all()
 
+    # Serve built React/Vite SPA when present (single-origin production deploy)
+    frontend_dist = Path(app.config.get("FRONTEND_DIST_DIR", ""))
+
+    @app.get("/")
+    def serve_root():
+        index_file = frontend_dist / "index.html"
+        if index_file.is_file():
+            return send_from_directory(frontend_dist, "index.html")
+        return jsonify({"status": "ok", "service": "open-talk-api"}), 200
+
+    @app.get("/<path:path>")
+    def serve_spa(path: str):
+        if path == "api" or path.startswith("api/"):
+            return jsonify({"error": "not_found", "message": "Resource not found."}), 404
+        if frontend_dist.is_dir():
+            dist_root = frontend_dist.resolve()
+            candidate = (dist_root / path).resolve()
+            try:
+                candidate.relative_to(dist_root)
+            except ValueError:
+                return jsonify({"error": "not_found", "message": "Resource not found."}), 404
+            if candidate.is_file():
+                return send_from_directory(dist_root, path)
+            index_file = dist_root / "index.html"
+            if index_file.is_file():
+                return send_from_directory(dist_root, "index.html")
+        return jsonify({"error": "not_found", "message": "Resource not found."}), 404
+
     @app.errorhandler(400)
     def bad_request(error):
         message = getattr(error, "description", "Bad request.")
@@ -74,6 +113,11 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
 
     @app.errorhandler(404)
     def not_found(_error):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "not_found", "message": "Resource not found."}), 404
+        index_file = frontend_dist / "index.html"
+        if index_file.is_file():
+            return send_from_directory(frontend_dist, "index.html")
         return jsonify({"error": "not_found", "message": "Resource not found."}), 404
 
     @app.errorhandler(405)
@@ -84,6 +128,7 @@ def create_app(config_object: type[Config] | None = None) -> Flask:
 
     @app.errorhandler(500)
     def server_error(_error):
+        db.session.rollback()
         return jsonify(
             {"error": "server_error", "message": "An unexpected error occurred."}
         ), 500

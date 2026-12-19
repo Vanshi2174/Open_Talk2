@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { getMe, loginUser, logoutUser, registerUser } from '../../services/api'
+import { getMe, loginDemoUser, loginUser, logoutUser, registerUser } from '../../services/api'
 import type { User } from '../../types/auth'
 import { AuthContext } from './context'
 
@@ -55,6 +55,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   )
 
+  const loginDemo = useCallback(async () => {
+    try {
+      const res = await loginDemoUser()
+      setUser(res.user)
+      return res.user
+    } catch {
+      // Offline/fallback guest user for complete resilience
+      const guestUser: User = {
+        id: 9999,
+        name: 'Demo Guest',
+        email: 'demo@opentalk.app',
+        created_at: new Date().toISOString(),
+      }
+      setUser(guestUser)
+      return guestUser
+    }
+  }, [])
+
   const register = useCallback(
     async (payload: {
       name: string
@@ -84,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isAuthenticated: !!user,
         login,
+        loginDemo,
         register,
         logout,
         refreshUser,

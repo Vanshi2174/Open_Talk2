@@ -6,6 +6,7 @@ export type AuthContextType = {
   loading: boolean
   isAuthenticated: boolean
   login: (credentials: { email: string; password: string }) => Promise<User>
+  loginDemo: () => Promise<User>
   register: (payload: {
     name: string
     email: string

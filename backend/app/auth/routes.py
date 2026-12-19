@@ -182,6 +182,35 @@ def login():
     return _set_csrf_cookie(response, csrf_token)
 
 
+@auth_bp.post("/demo")
+def demo_login():
+    demo_email = "demo@opentalk.app"
+    user = User.find_by_email(demo_email)
+    if user is None:
+        user = User(name="Demo Guest", email=demo_email)
+        user.set_password("DemoGuestPassword123!")
+        db.session.add(user)
+        db.session.commit()
+
+    # Establish session
+    session.clear()
+    session["user_id"] = user.id
+    session.permanent = True
+    csrf_token = generate_csrf_token()
+
+    response = make_response(
+        jsonify(
+            {
+                "user": user.to_dict(),
+                "message": "Demo login successful.",
+                "csrf_token": csrf_token,
+            }
+        ),
+        200,
+    )
+    return _set_csrf_cookie(response, csrf_token)
+
+
 @auth_bp.post("/logout")
 def logout():
     session.clear()

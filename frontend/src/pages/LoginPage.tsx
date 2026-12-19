@@ -1,4 +1,4 @@
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, Sparkles } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../components/Button'
@@ -8,7 +8,7 @@ import { useAuth, validateLogin, type FieldErrors } from '../features/auth'
 import { ApiError } from '../services/api'
 
 export function LoginPage() {
-  const { isAuthenticated, login } = useAuth()
+  const { isAuthenticated, login, loginDemo } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -59,6 +59,20 @@ export function LoginPage() {
       } else {
         setServerError('Unable to connect to server. Please try again.')
       }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function onDemoClick() {
+    try {
+      setSubmitting(true)
+      setServerError(null)
+      await loginDemo()
+      const from = (location.state as { from?: { pathname: string } })?.from?.pathname ?? '/dashboard'
+      navigate(from, { replace: true })
+    } catch {
+      setServerError('Unable to start demo. Please try again.')
     } finally {
       setSubmitting(false)
     }
@@ -118,6 +132,25 @@ export function LoginPage() {
           />
           <Button type="submit" className="w-full" size="lg" disabled={submitting}>
             {submitting ? 'Logging in…' : 'Log in'}
+          </Button>
+
+          <div className="relative my-4 flex items-center justify-center">
+            <div className="w-full border-t border-border" />
+            <span className="absolute bg-surface px-3 text-xs uppercase tracking-wider text-muted">
+              Or
+            </span>
+          </div>
+
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary font-medium"
+            size="lg"
+            disabled={submitting}
+            onClick={onDemoClick}
+          >
+            <Sparkles className="mr-2 h-4 w-4 text-primary" />
+            Try Demo as Guest (Instant Access)
           </Button>
         </form>
       </Card>

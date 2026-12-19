@@ -146,6 +146,12 @@ export async function loginUser(payload: {
   })
 }
 
+export async function loginDemoUser(): Promise<AuthResponse> {
+  return requestJson<AuthResponse>('/api/auth/demo', {
+    method: 'POST',
+  })
+}
+
 export async function logoutUser(): Promise<{ message: string }> {
   return requestJson<{ message: string }>('/api/auth/logout', {
     method: 'POST',

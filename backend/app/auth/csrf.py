@@ -49,8 +49,11 @@ def check_csrf():
     frontend_origin = current_app.config.get("FRONTEND_ORIGIN", "").rstrip("/")
     host_origin = request.host_url.rstrip("/")
     configured_origins = current_app.config.get("ALLOWED_ORIGINS", [])
+    railway_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
 
     allowed_origins = {frontend_origin, host_origin, *configured_origins}
+    if railway_domain:
+        allowed_origins.add(f"https://{railway_domain}")
     allowed_origins.discard("")
 
     allow_local_dev = bool(

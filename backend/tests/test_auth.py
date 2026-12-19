@@ -289,5 +289,20 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(res.status_code, 201)
 
 
+    def test_demo_login(self) -> None:
+        res = self.client.post("/api/auth/demo", headers=self._csrf_headers())
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertIn("user", data)
+        self.assertEqual(data["user"]["email"], "demo@opentalk.app")
+        self.assertEqual(data["user"]["name"], "Demo Guest")
+
+        # Verify authenticated session persists
+        me_res = self.client.get("/api/auth/me")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertTrue(me_res.get_json()["authenticated"])
+        self.assertEqual(me_res.get_json()["user"]["email"], "demo@opentalk.app")
+
+
 if __name__ == "__main__":
     unittest.main()
